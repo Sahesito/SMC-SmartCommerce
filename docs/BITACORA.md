@@ -8,5 +8,6 @@
 - [x] Paso 1: esqueleto del repositorio
 - [x] Paso 2: pom padre (Spring Boot 4.0.7, Spring Cloud 2025.1.2, Java 21)
 - [x] Paso 3: módulo eureka-server + maven wrapper en la raíz
-- [x] Paso 4: módulo api-gateway
+- [x] Paso 4: módulo api-gateway (compila, tests OK con JDK 21.0.9)
 - Fix: JDK 21 (ms-21.0.9) en la terminal; @EnableEurekaServer y puerto 8761 en eureka-server
+- [x] Paso 5: config de eureka y gateway; postgres en docker (5434)
