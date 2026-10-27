@@ -6,5 +6,5 @@
 
 ## Pasos
 - [x] Paso 1: esqueleto del repositorio
-    - [x] Paso 2: pom padre (Spring Boot 4.0.7, Spring Cloud 2025.1.2, Java 21), sin módulos aún
-- [x] Paso 3: módulo eureka-server (compila; falta su configuración, Paso 5)
+- [x] Paso 2: pom padre (Spring Boot 4.0.7, Spring Cloud 2025.1.2, Java 21)
+- [x] Paso 3: módulo eureka-server + maven wrapper en la raíz
