@@ -25,6 +25,7 @@
   <!-- Los módulos se agregan uno por paso -->
   <modules>
     <module>services/eureka-server</module>
+    <module>services/api-gateway</module>
   </modules>
 
   <dependencyManagement>
