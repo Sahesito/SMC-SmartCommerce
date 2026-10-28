@@ -10,4 +10,4 @@
 - [x] Paso 3: módulo eureka-server + maven wrapper en la raíz
 - [x] Paso 4: módulo api-gateway (compila, tests OK con JDK 21.0.9)
 - Fix: JDK 21 (ms-21.0.9) en la terminal; @EnableEurekaServer y puerto 8761 en eureka-server
-- [x] Paso 5: config de eureka y gateway; postgres en docker (5434)
+- [x] Paso 5: gateway configurado; PostgreSQL 17 en Docker (puerto 5434) verificado
