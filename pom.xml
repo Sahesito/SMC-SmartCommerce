@@ -26,6 +26,7 @@
   <modules>
     <module>services/eureka-server</module>
     <module>services/api-gateway</module>
+    <module>services/identity-service</module>
   </modules>
 
   <dependencyManagement>

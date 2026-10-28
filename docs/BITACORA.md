@@ -12,3 +12,4 @@
 - Fix: JDK 21 (ms-21.0.9) en la terminal; @EnableEurekaServer y puerto 8761 en eureka-server
 - [x] Paso 5: gateway configurado; PostgreSQL 17 en Docker (puerto 5434) verificado
 - [x] Etapa 1 cerrada: Eureka (8761) y api-gateway (8080) funcionando y registrados; PostgreSQL 17 en Docker (5434)
+- [x] Etapa 2.1 (parte A): identity-service con Flyway V1 (empresas, sucursales, usuarios, roles, membresías) y V2 (roles base). Test contextLoads desactivado hasta 2.3.
