@@ -13,3 +13,4 @@
 - [x] Paso 5: gateway configurado; PostgreSQL 17 en Docker (puerto 5434) verificado
 - [x] Etapa 1 cerrada: Eureka (8761) y api-gateway (8080) funcionando y registrados; PostgreSQL 17 en Docker (5434)
 - [x] Etapa 2.1 completa: identity-service con Flyway V1 y V2, entidades JPA y repositorios; Hibernate valida el esquema al arrancar. Test contextLoads desactivado hasta 2.3.
+- [x] Etapa 2.2-A: Spring Security (API sin estado), JWT RS256 con claves temporales en desarrollo, endpoint JWKS, BCrypt y administrador inicial; JwtServiceTest (3 pruebas)

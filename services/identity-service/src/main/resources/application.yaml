@@ -23,3 +23,12 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
+
+smartcommerce:
+  jwt:
+    issuer: https://identity.smartcommerce.local
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+  bootstrap:
+    admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
