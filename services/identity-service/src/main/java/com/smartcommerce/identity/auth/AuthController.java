@@ -1,5 +1,6 @@
 package com.smartcommerce.identity.auth;
 
+import com.smartcommerce.identity.security.CallerProvider;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,9 +20,11 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final CallerProvider callers;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, CallerProvider callers) {
         this.authService = authService;
+        this.callers = callers;
     }
 
     @PostMapping("/login")
@@ -38,6 +41,12 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@Valid @RequestBody RefreshRequest request) {
         authService.logout(request.refreshToken());
+    }
+
+    @PostMapping("/change-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(callers.current().userId(), request.currentPassword(), request.newPassword());
     }
 
     @GetMapping("/me")

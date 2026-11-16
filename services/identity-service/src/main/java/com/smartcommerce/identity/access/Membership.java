@@ -55,4 +55,5 @@ public class Membership {
     public ActiveStatus getStatus() { return status; }
     public void setStatus(ActiveStatus status) { this.status = status; }
     public Instant getCreatedAt() { return createdAt; }
+    public void setBranchId(UUID branchId) { this.branchId = branchId; }
 }

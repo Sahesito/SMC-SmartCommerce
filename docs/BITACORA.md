@@ -16,3 +16,4 @@
 - [x] Etapa 2.2-A: Spring Security (API sin estado), JWT RS256 con claves temporales en desarrollo, endpoint JWKS, BCrypt y administrador inicial; JwtServiceTest (3 pruebas)
 - [x] Etapa 2.2-B: login con bloqueo por intentos, refresh con rotación y detección de reutilización, logout y /api/auth/me; migración V3; AuthServiceTest (5 pruebas). Total 8 pruebas.
 - [x] Etapa 2.3-B: pruebas de integración con PostgreSQL 17 en Docker (Testcontainers): 11 de aislamiento entre empresas y 4 de sesiones; elimina el contextLoads desactivado. 30 pruebas, 0 omitidas. Requieren Docker.
+- [x] Etapa 2.4-A: usuarios y membresías por empresa, invariante de administrador mínimo, revocación de sesiones al cambiar permisos y cambio de contraseña; MemberServiceTest (7 pruebas). Total 37.

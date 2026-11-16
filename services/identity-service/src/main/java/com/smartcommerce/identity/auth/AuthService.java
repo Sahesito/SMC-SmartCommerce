@@ -15,7 +15,7 @@ import com.smartcommerce.identity.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -116,6 +116,27 @@ public class AuthService {
     public void logout(String rawToken) {
         Instant now = clock.instant();
         refreshTokens.findByTokenHash(hash(rawToken)).ifPresent(token -> token.revoke(now));
+    }
+
+    @Transactional(noRollbackFor = AuthException.class)
+    public void changePassword(UUID userId, String currentPassword, String newPassword) {
+        Instant now = clock.instant();
+        UserAccount user = users.findById(userId)
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .orElseThrow(AuthException::invalidCredentials);
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            throw AuthException.invalidCredentials();
+        }
+        if (!encoder.matches(currentPassword, user.getPasswordHash())) {
+            registerFailure(user, now);
+            throw new AuthException(HttpStatus.BAD_REQUEST, "La contraseña actual no es correcta");
+        }
+        if (encoder.matches(newPassword, user.getPasswordHash())) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "La nueva contraseña debe ser distinta de la actual");
+        }
+        user.setPasswordHash(encoder.encode(newPassword));
+        user.setFailedLoginAttempts(0);
+        refreshTokens.revokeAllActiveByUserId(userId, now); // cierra todas las sesiones
     }
 
     private void registerFailure(UserAccount user, Instant now) {
