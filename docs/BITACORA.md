@@ -19,3 +19,4 @@
 - [x] Etapa 2.4-A: usuarios y membresías por empresa, invariante de administrador mínimo, revocación de sesiones al cambiar permisos y cambio de contraseña; MemberServiceTest (7 pruebas). Total 37.
 - [x] Etapa 2.5-A: el gateway valida el JWT (clave pública de identity-service, firma, vigencia y emisor) y enruta /api/auth/** y /api/companies/** por Eureka; solo login, refresh y logout son públicos.
 - [x] Nota de evidencia del aislamiento multiempresa en docs/pruebas/.
+- [x] Etapa 2.5-B: pruebas del gateway sin dependencias externas (8): rutas públicas, 401 sin token, token válido reenviado, firma ajena, emisor falso, vencido, manipulado y ruta inexistente; comprueban que los rechazos no llegan al servicio.

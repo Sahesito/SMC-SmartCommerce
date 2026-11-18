@@ -10,11 +10,11 @@ spring:
         webflux:
           routes:
             - id: identity-auth
-              uri: lb://identity-service
+              uri: ${IDENTITY_SERVICE_URI:lb://identity-service}
               predicates:
                 - Path=/api/auth/**
             - id: identity-companies
-              uri: lb://identity-service
+              uri: ${IDENTITY_SERVICE_URI:lb://identity-service}
               predicates:
                 - Path=/api/companies/**
 
