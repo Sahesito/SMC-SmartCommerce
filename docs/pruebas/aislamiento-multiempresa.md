@@ -37,3 +37,17 @@ ni siquiera llega a la capa de datos.
 - Un correo ya registrado responde 409, lo que permite saber si existe en la plataforma.
 - Dos renovaciones simultáneas con el mismo refresh token pueden interpretarse como reutilización.
 - Las pruebas de integración requieren Docker.
+## Gateway (puerto 8080)
+
+Pruebas sin dependencias externas, con un servicio falso que cuenta las llamadas que recibe:
+
+| Intento | Resultado | ¿Llegó al servicio? |
+|---|---|---|
+| POST a login, refresh y logout sin token | 200 | sí |
+| Rutas protegidas sin token (y GET al login) | 401 | no |
+| Token válido | 200, cabecera Authorization reenviada intacta | sí |
+| Token firmado con otra clave (mismo kid) | 401 | no |
+| Token de otro emisor | 401 | no |
+| Token vencido | 401 | no |
+| Token con el contenido alterado | 401 | no |
+| Ruta inexistente con token válido | 404 | no |
