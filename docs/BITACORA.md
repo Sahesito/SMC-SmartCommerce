@@ -21,3 +21,4 @@
 - [x] Nota de evidencia del aislamiento multiempresa en docs/pruebas/.
 - [x] Etapa 2.5-B: pruebas del gateway sin dependencias externas (8): rutas públicas, 401 sin token, token válido reenviado, firma ajena, emisor falso, vencido, manipulado y ruta inexistente; comprueban que los rechazos no llegan al servicio.
 - [x] Etapa 2 cerrada: identity-service (login, JWT RS256, refresh con rotación, empresas, sucursales, usuarios y membresías con aislamiento por empresa) y gateway que valida el JWT y enruta. Pruebas unitarias, de integración (PostgreSQL en Docker) y del gateway en verde.
+- [x] Etapa 3.0: librería platform-security (Caller, TenantGuard, ApiException, CallerProvider, ApiExceptionHandler, autoconfiguration); 5 pruebas unitarias.
