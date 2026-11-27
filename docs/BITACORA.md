@@ -23,3 +23,4 @@
 - [x] Etapa 2 cerrada: identity-service (login, JWT RS256, refresh con rotación, empresas, sucursales, usuarios y membresías con aislamiento por empresa) y gateway que valida el JWT y enruta. Pruebas unitarias, de integración (PostgreSQL en Docker) y del gateway en verde.
 - [x] Etapa 3.0: librería platform-security (Caller, TenantGuard, ApiException, CallerProvider, ApiExceptionHandler, autoconfiguration); 5 pruebas unitarias.
 - [x] Etapa 3.1: catalog-service (categorías y productos con aislamiento por empresa, paginación, SKU normalizado a mayúsculas); rutas del gateway actualizadas.
+- [x] Etapa 3.1-B: pruebas de integración del catálogo (19): aislamiento entre empresas con comprobación en la base de datos, firma ajena, cajero sin escritura, SKU único por empresa y normalizado, categoría duplicada, paginación y validaciones.
