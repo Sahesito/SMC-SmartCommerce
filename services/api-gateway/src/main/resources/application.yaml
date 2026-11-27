@@ -5,6 +5,13 @@ spring:
   application:
     name: api-gateway
   cloud:
+    compatibility-verifier:
+      enabled: false
+    loadbalancer:
+      eureka:
+        enabled: true
+      cache:
+        enabled: false
     gateway:
       server:
         webflux:
@@ -13,6 +20,14 @@ spring:
               uri: ${IDENTITY_SERVICE_URI:lb://identity-service}
               predicates:
                 - Path=/api/auth/**
+            - id: catalog-categories
+              uri: ${CATALOG_SERVICE_URI:lb://catalog-service}
+              predicates:
+                - Path=/api/companies/*/categories/**
+            - id: catalog-products
+              uri: ${CATALOG_SERVICE_URI:lb://catalog-service}
+              predicates:
+                - Path=/api/companies/*/products/**
             - id: identity-companies
               uri: ${IDENTITY_SERVICE_URI:lb://identity-service}
               predicates:
@@ -22,6 +37,8 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
 
 smartcommerce:
   jwt:
