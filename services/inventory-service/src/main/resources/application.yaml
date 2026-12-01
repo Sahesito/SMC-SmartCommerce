@@ -1,0 +1,32 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: jdbc:postgresql://localhost:5434/smartcommerce?currentSchema=inventory
+    username: inventory_svc
+    password: ${INVENTORY_DB_PASSWORD}
+  flyway:
+    schemas: inventory
+    default-schema: inventory
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+smartcommerce:
+  jwt:
+    issuer: https://identity.smartcommerce.local
+    jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  services:
+    catalog-url: ${CATALOG_URL:http://localhost:8083}
+    identity-url: ${IDENTITY_URL:http://localhost:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

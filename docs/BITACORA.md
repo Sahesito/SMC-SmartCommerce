@@ -24,3 +24,27 @@
 - [x] Etapa 3.0: librería platform-security (Caller, TenantGuard, ApiException, CallerProvider, ApiExceptionHandler, autoconfiguration); 5 pruebas unitarias.
 - [x] Etapa 3.1: catalog-service (categorías y productos con aislamiento por empresa, paginación, SKU normalizado a mayúsculas); rutas del gateway actualizadas.
 - [x] Etapa 3.1-B: pruebas de integración del catálogo (19): aislamiento entre empresas con comprobación en la base de datos, firma ajena, cajero sin escritura, SKU único por empresa y normalizado, categoría duplicada, paginación y validaciones.
+- [ ] 3.2-A `inventory-service` (puerto 8084): stock por sucursal, libro de movimientos de solo agregado, idempotencia, validación de producto y sucursal por REST. (Pruebas unitarias esperadas: 12; completar tras ejecutar. Prueba manual por el gateway: pendiente de confirmar.)
+- [ ] 3.2-B Pruebas de integración y de concurrencia del inventario.
+- [ ] 3.3 / 3.4 Evidencia de concurrencia para la tesis.
+
+### Decisiones de diseño
+- D1: librería compartida de seguridad (reglas de aislamiento escritas y probadas una sola vez).
+- D2: el catálogo no guarda precios; irán en un servicio propio.
+- D3: cantidades como `numeric(14,3)`.
+- D4: salidas con una sola sentencia atómica (`UPDATE ... WHERE quantity >= n`), entradas con `INSERT ... ON CONFLICT`, libro de movimientos de solo agregado (trigger que rechaza UPDATE y DELETE), idempotencia con clave única por empresa. El servicio usa JDBC directo, sin JPA.
+- D5: producto y sucursal se validan por REST síncrono con tiempos máximos; si el servicio de referencia no responde, la operación falla con 503 (falla cerrada).
+- Reglas de escritura del inventario: COMPANY_ADMIN, OPERATIONS_MANAGER, WAREHOUSE_KEEPER y administrador de plataforma. Lectura: cualquier miembro de la empresa. Entrada a un producto inactivo: 409. Salida de un producto inactivo: permitida.
+
+### Incidencias y lecciones
+- `platform-security` tenía un `application.properties` con `spring.application.name=platform-security`. Al estar en el classpath de `catalog-service`, hacía que se registrara en Eureka con ese nombre y el gateway respondiera 503. Solución: borrarlo. Una librería no debe llevar archivos de configuración de aplicación ni clase `@SpringBootApplication`.
+- El asistente de IntelliJ dejó `-Dspring.profiles.active=.` por tener un punto en el campo "Active profiles". Solución: dejar el campo vacío.
+- `catalog-service` heredó del asistente una versión propia de Spring Cloud (`2026.0.0-SNAPSHOT`) con un repositorio de SNAPSHOTs, mientras el pom raíz tenía 2025.1.2 y eureka-server y api-gateway 2025.1.4 por su cuenta. El verificador de compatibilidad lo señalaba y se había apagado, ocultando el problema. Solución: una sola versión (2025.1.4) en el pom raíz, sin copias en los módulos, sin repositorios SNAPSHOT y con el verificador activo.
+- Los 503 iniciales parecían un problema de hostname, pero eran el nombre de aplicación incorrecto. Ajustes probados en el camino (`prefer-ip-address`, `ip-address`, `loadbalancer.cache.enabled: false`, `loadbalancer.eureka`) no eran necesarios; se revisarán y se quitarán los que no hagan falta.
+- Docker Desktop apagado hace fallar tanto el arranque de los servicios (PostgreSQL no disponible) como las pruebas con Testcontainers.
+
+### Deuda técnica abierta
+- `SecurityConfig` duplicada en catalog e inventory (y variante propia en identity): subirla a `platform-security`.
+- identity-service mantiene sus propias copias de Caller, TenantGuard y ApiException: migrarlo a la librería.
+- Las restricciones por sucursal todavía no se aplican en los endpoints; hoy se valida a nivel de empresa.
+- Pruebas de integración dependen de Docker.

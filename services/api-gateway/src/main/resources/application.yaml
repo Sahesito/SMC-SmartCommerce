@@ -28,6 +28,10 @@ spring:
               uri: ${CATALOG_SERVICE_URI:lb://catalog-service}
               predicates:
                 - Path=/api/companies/*/products/**
+            - id: inventory-service
+              uri: ${INVENTORY_SERVICE_URI:lb://inventory-service}
+              predicates:
+                - Path=/api/companies/*/inventory/**
             - id: identity-companies
               uri: ${IDENTITY_SERVICE_URI:lb://identity-service}
               predicates:
