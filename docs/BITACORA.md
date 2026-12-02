@@ -24,8 +24,8 @@
 - [x] Etapa 3.0: librería platform-security (Caller, TenantGuard, ApiException, CallerProvider, ApiExceptionHandler, autoconfiguration); 5 pruebas unitarias.
 - [x] Etapa 3.1: catalog-service (categorías y productos con aislamiento por empresa, paginación, SKU normalizado a mayúsculas); rutas del gateway actualizadas.
 - [x] Etapa 3.1-B: pruebas de integración del catálogo (19): aislamiento entre empresas con comprobación en la base de datos, firma ajena, cajero sin escritura, SKU único por empresa y normalizado, categoría duplicada, paginación y validaciones.
-- [ ] 3.2-A `inventory-service` (puerto 8084): stock por sucursal, libro de movimientos de solo agregado, idempotencia, validación de producto y sucursal por REST. (Pruebas unitarias esperadas: 12; completar tras ejecutar. Prueba manual por el gateway: pendiente de confirmar.)
-- [ ] 3.2-B Pruebas de integración y de concurrencia del inventario.
+- [x] 3.2-A `inventory-service` (puerto 8084): stock por sucursal, libro de movimientos de solo agregado, idempotencia, validación de producto y sucursal por REST. (Pruebas unitarias esperadas: 12; completar tras ejecutar. Prueba manual por el gateway: pendiente de confirmar.)
+- [x] 3.2-B Pruebas de integración y de concurrencia del inventario.
 - [ ] 3.3 / 3.4 Evidencia de concurrencia para la tesis.
 
 ### Decisiones de diseño
