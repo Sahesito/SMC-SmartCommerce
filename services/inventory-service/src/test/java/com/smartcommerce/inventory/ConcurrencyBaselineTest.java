@@ -13,6 +13,11 @@ import java.util.concurrent.Callable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Compara una implementación ingenua (leer, restar, escribir) con la atómica bajo la misma carga.
+ * Rondas configurables: -Dconcurrency.rounds=20 (por defecto 1).
+ * Solo se afirma la implementación real; la ingenua se mide y se reporta.
+ */
 class ConcurrencyBaselineTest extends PostgresIntegrationTest {
 
     private static final int INITIAL_STOCK = 100;
@@ -21,47 +26,58 @@ class ConcurrencyBaselineTest extends PostgresIntegrationTest {
 
     @Test
     void comparaUnaImplementacionIngenuaConLaAtomicaBajoLaMismaCarga() throws Exception {
-        // ---- Línea base: leer, restar en memoria y escribir, sin bloqueo ni condición en el UPDATE ----
+        int rounds = Integer.getInteger("concurrency.rounds", 1);
+        System.out.printf("%nCONFIG;stock_inicial=%d;operaciones=%d;hilos=%d;rondas=%d%n",
+                INITIAL_STOCK, OPERATIONS, THREADS, rounds);
+        for (int round = 1; round <= rounds; round++) {
+            measureNaive();
+            measureAtomic();
+        }
+    }
+
+    private void measureNaive() throws Exception {
         UUID company = UUID.randomUUID();
         UUID branch = UUID.randomUUID();
         UUID product = UUID.randomUUID();
         jdbc.sql("INSERT INTO stock_levels (company_id, branch_id, product_id, quantity) VALUES (:c, :b, :p, :q)")
                 .param("c", company).param("b", branch).param("p", product).param("q", INITIAL_STOCK).update();
 
-        List<Callable<Boolean>> naiveTasks = new ArrayList<>();
+        List<Callable<Boolean>> tasks = new ArrayList<>();
         for (int i = 0; i < OPERATIONS; i++) {
-            naiveTasks.add(() -> naiveIssue(company, branch, product));
+            tasks.add(() -> naiveIssue(company, branch, product));
         }
-        List<Outcome<Boolean>> naive = runConcurrently(THREADS, naiveTasks);
-        long naiveAccepted = naive.stream().filter(o -> o.ok() && o.value()).count();
-        BigDecimal naiveFinal = stockOf(company, branch, product);
-        long naiveDeducted = INITIAL_STOCK - naiveFinal.longValue();
+        List<Outcome<Boolean>> outcomes = runConcurrently(THREADS, tasks);
 
-        // ---- Implementación atómica: la misma carga ----
-        UUID company2 = UUID.randomUUID();
-        Caller keeper = keeperOf(company2);
-        inventory.record(keeper, company2, "seed", request(branch, product, MovementType.RECEIPT, "" + INITIAL_STOCK));
-        List<Callable<MovementResult>> atomicTasks = new ArrayList<>();
+        long accepted = outcomes.stream().filter(o -> o.ok() && o.value()).count();
+        BigDecimal finalStock = stockOf(company, branch, product);
+        long deducted = INITIAL_STOCK - finalStock.longValue();
+        System.out.printf("RESULTADO;ingenua;%d;%d;%s;%d%n",
+                accepted, deducted, finalStock.toPlainString(), accepted - deducted);
+    }
+
+    private void measureAtomic() throws Exception {
+        UUID company = UUID.randomUUID();
+        UUID branch = UUID.randomUUID();
+        UUID product = UUID.randomUUID();
+        Caller keeper = keeperOf(company);
+        inventory.record(keeper, company, "seed", request(branch, product, MovementType.RECEIPT, "" + INITIAL_STOCK));
+
+        List<Callable<MovementResult>> tasks = new ArrayList<>();
         for (int i = 0; i < OPERATIONS; i++) {
             String key = "issue-" + i;
-            atomicTasks.add(() -> inventory.record(keeper, company2, key, request(branch, product, MovementType.ISSUE, "1")));
+            tasks.add(() -> inventory.record(keeper, company, key, request(branch, product, MovementType.ISSUE, "1")));
         }
-        List<Outcome<MovementResult>> atomic = runConcurrently(THREADS, atomicTasks);
-        long atomicAccepted = atomic.stream().filter(o -> o.ok() && o.value().created()).count();
-        BigDecimal atomicFinal = stockOf(company2, branch, product);
-        long atomicDeducted = INITIAL_STOCK - atomicFinal.longValue();
+        List<Outcome<MovementResult>> outcomes = runConcurrently(THREADS, tasks);
 
-        System.out.printf("%n=== LÍNEA BASE DE CONCURRENCIA (stock inicial %d, %d salidas de 1 unidad, %d hilos) ===%n",
-                INITIAL_STOCK, OPERATIONS, THREADS);
-        System.out.printf("Ingenua : aceptó %d salidas, descontó %d unidades, saldo final %s -> %d actualizaciones perdidas%n",
-                naiveAccepted, naiveDeducted, naiveFinal.toPlainString(), naiveAccepted - naiveDeducted);
-        System.out.printf("Atómica : aceptó %d salidas, descontó %d unidades, saldo final %s -> %d actualizaciones perdidas%n%n",
-                atomicAccepted, atomicDeducted, atomicFinal.toPlainString(), atomicAccepted - atomicDeducted);
+        long accepted = outcomes.stream().filter(o -> o.ok() && o.value().created()).count();
+        BigDecimal finalStock = stockOf(company, branch, product);
+        long deducted = INITIAL_STOCK - finalStock.longValue();
+        System.out.printf("RESULTADO;atomica;%d;%d;%s;%d%n",
+                accepted, deducted, finalStock.toPlainString(), accepted - deducted);
 
-        // Solo se afirma la implementación real; la ingenua se reporta.
-        assertThat(atomicAccepted).isEqualTo(INITIAL_STOCK);
-        assertThat(atomicDeducted).isEqualTo(INITIAL_STOCK);
-        assertThat(atomicFinal).isEqualByComparingTo("0");
+        assertThat(accepted).isEqualTo(INITIAL_STOCK);
+        assertThat(deducted).isEqualTo(INITIAL_STOCK);
+        assertThat(finalStock).isEqualByComparingTo("0");
     }
 
     /** Implementación incorrecta a propósito, solo para medir la línea base. */
@@ -73,7 +89,10 @@ class ConcurrencyBaselineTest extends PostgresIntegrationTest {
         if (current.compareTo(BigDecimal.ONE) < 0) {
             return false;
         }
-        Thread.sleep(2); // ventana entre leer y escribir, como la que deja cualquier lógica de negocio real
+        long pauseMs = Long.getLong("concurrency.naive.pause.ms", 2L);
+        if (pauseMs > 0) {
+            Thread.sleep(pauseMs);
+        }
         jdbc.sql("UPDATE stock_levels SET quantity = :q WHERE company_id = :c AND branch_id = :b AND product_id = :p")
                 .param("q", current.subtract(BigDecimal.ONE))
                 .param("c", company).param("b", branch).param("p", product).update();

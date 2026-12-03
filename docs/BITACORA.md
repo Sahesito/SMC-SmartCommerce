@@ -26,7 +26,9 @@
 - [x] Etapa 3.1-B: pruebas de integración del catálogo (19): aislamiento entre empresas con comprobación en la base de datos, firma ajena, cajero sin escritura, SKU único por empresa y normalizado, categoría duplicada, paginación y validaciones.
 - [x] 3.2-A `inventory-service` (puerto 8084): stock por sucursal, libro de movimientos de solo agregado, idempotencia, validación de producto y sucursal por REST. (Pruebas unitarias esperadas: 12; completar tras ejecutar. Prueba manual por el gateway: pendiente de confirmar.)
 - [x] 3.2-B Pruebas de integración y de concurrencia del inventario.
-- [ ] 3.3 / 3.4 Evidencia de concurrencia para la tesis.
+- [x] 3.3 Ruta del gateway para inventario y verificación de punta a punta.
+- [x] 3.4 Evidencia de concurrencia: línea base de varias rondas (ingenua frente a atómica) y nota `docs/pruebas/concurrencia-inventario.md`.
+- [x] 4.1 inventory-service: salida múltiple atómica (`POST /inventory/issues`) con líneas sumadas y ordenadas por producto contra interbloqueos, clave de idempotencia por lote y migración V2 (`batch_key`). Corrige un defecto de la 3.2-A: una salida con la misma clave en paralelo y stock justo podía devolver 409 en lugar del resultado original.
 
 ### Decisiones de diseño
 - D1: librería compartida de seguridad (reglas de aislamiento escritas y probadas una sola vez).

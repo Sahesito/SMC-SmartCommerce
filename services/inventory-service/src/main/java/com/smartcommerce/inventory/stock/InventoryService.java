@@ -6,21 +6,26 @@ import com.smartcommerce.inventory.stock.StockRepository.StockRow;
 import com.smartcommerce.platform.security.ApiException;
 import com.smartcommerce.platform.security.Caller;
 import com.smartcommerce.platform.security.TenantGuard;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class InventoryService {
 
     private static final Set<String> WRITER_ROLES = Set.of("COMPANY_ADMIN", "OPERATIONS_MANAGER", "WAREHOUSE_KEEPER");
+    private static final BigDecimal MAX_QUANTITY = new BigDecimal("99999999999.999");
+    private static final int MAX_BATCH_KEY_LENGTH = 60;
 
     private final StockRepository stock;
     private final ReferenceChecker references;
@@ -52,11 +57,43 @@ public class InventoryService {
 
         try {
             return Objects.requireNonNull(tx.execute(status -> apply(caller, companyId, key, request, delta)));
-        } catch (DuplicateKeyException e) {
-            // Otra petición con la misma clave ganó la carrera: su transacción quedó confirmada y la
-            // nuestra se revirtió completa, así que el stock no se movió dos veces.
-            MovementRow winner = stock.findByIdempotencyKey(companyId, key).orElseThrow(() -> e);
-            return replay(winner, request, delta);
+        } catch (RuntimeException e) {
+            // Si otra petición con la misma clave ganó la carrera, su transacción quedó confirmada y la
+            // nuestra se revirtió completa (por clave repetida o por haberse quedado sin stock): la
+            // respuesta correcta es el resultado de la ganadora, no un error.
+            Optional<MovementRow> winner = stock.findByIdempotencyKey(companyId, key);
+            if (winner.isPresent()) {
+                return replay(winner.get(), request, delta);
+            }
+            throw e;
+        }
+    }
+
+    /** Salida de varias líneas en una sola transacción: se aplican todas o ninguna. */
+    public IssueResult issue(Caller caller, UUID companyId, String batchKey, IssueRequest request) {
+        TenantGuard.requireCompanyAccess(caller, companyId);
+        requireWriter(caller);
+        String key = requireBatchKey(batchKey);
+        List<IssueLine> lines = mergeLines(request.lines());
+
+        List<MovementRow> stored = stock.findByBatchKey(companyId, key);
+        if (!stored.isEmpty()) {
+            return replayBatch(stored, request.branchId(), lines);
+        }
+
+        for (IssueLine line : lines) {
+            references.productStatus(companyId, line.productId());
+        }
+        references.requireBranch(companyId, request.branchId());
+
+        try {
+            return Objects.requireNonNull(tx.execute(status -> applyBatch(caller, companyId, key, request, lines)));
+        } catch (RuntimeException e) {
+            List<MovementRow> winner = stock.findByBatchKey(companyId, key);
+            if (!winner.isEmpty()) {
+                return replayBatch(winner, request.branchId(), lines);
+            }
+            throw e;
         }
     }
 
@@ -87,6 +124,20 @@ public class InventoryService {
         return new MovementResult(MovementResponse.from(row), true);
     }
 
+    private IssueResult applyBatch(Caller caller, UUID companyId, String batchKey, IssueRequest request,
+                                   List<IssueLine> lines) {
+        List<MovementResponse> movements = new ArrayList<>();
+        for (IssueLine line : lines) {
+            BigDecimal resulting = stock.decrease(companyId, request.branchId(), line.productId(), line.quantity())
+                    .orElseThrow(() -> ApiException.conflict("Stock insuficiente para el producto " + line.productId()));
+            MovementRow row = stock.insertMovementInBatch(companyId, request.branchId(), line.productId(),
+                    MovementType.ISSUE.name(), line.quantity().negate(), resulting, blankToNull(request.reason()),
+                    batchKey + "#" + line.productId(), caller.userId(), batchKey);
+            movements.add(MovementResponse.from(row));
+        }
+        return new IssueResult(movements, true);
+    }
+
     private static MovementResult replay(MovementRow stored, MovementRequest request, BigDecimal delta) {
         boolean sameOperation = stored.branchId().equals(request.branchId())
                 && stored.productId().equals(request.productId())
@@ -96,6 +147,39 @@ public class InventoryService {
             throw ApiException.conflict("La clave de idempotencia ya se usó con otra operación");
         }
         return new MovementResult(MovementResponse.from(stored), false);
+    }
+
+    private static IssueResult replayBatch(List<MovementRow> stored, UUID branchId, List<IssueLine> lines) {
+        Map<UUID, BigDecimal> storedByProduct = stored.stream()
+                .filter(m -> m.branchId().equals(branchId) && MovementType.ISSUE.name().equals(m.type()))
+                .collect(Collectors.toMap(MovementRow::productId, MovementRow::quantityDelta, BigDecimal::add));
+        boolean sameOperation = stored.size() == lines.size()
+                && storedByProduct.size() == lines.size()
+                && lines.stream().allMatch(line -> {
+            BigDecimal delta = storedByProduct.get(line.productId());
+            return delta != null && delta.compareTo(line.quantity().negate()) == 0;
+        });
+        if (!sameOperation) {
+            throw ApiException.conflict("La clave de idempotencia ya se usó con otra operación");
+        }
+        return new IssueResult(stored.stream().map(MovementResponse::from).toList(), false);
+    }
+
+    /** Suma las líneas repetidas y las ordena por producto: todas las transacciones bloquean en el mismo orden. */
+    private static List<IssueLine> mergeLines(List<IssueLine> lines) {
+        Map<UUID, BigDecimal> totals = new TreeMap<>();
+        for (IssueLine line : lines) {
+            requirePositive(line.quantity());
+            totals.merge(line.productId(), line.quantity(), BigDecimal::add);
+        }
+        List<IssueLine> merged = new ArrayList<>();
+        for (Map.Entry<UUID, BigDecimal> entry : totals.entrySet()) {
+            if (entry.getValue().compareTo(MAX_QUANTITY) > 0) {
+                throw ApiException.badRequest("La cantidad total de un producto excede el máximo permitido");
+            }
+            merged.add(new IssueLine(entry.getKey(), entry.getValue()));
+        }
+        return merged;
     }
 
     private static BigDecimal signedDelta(MovementRequest request) {
@@ -127,6 +211,14 @@ public class InventoryService {
     private static String requireKey(String key) {
         if (key == null || key.isBlank() || key.trim().length() > 100) {
             throw ApiException.badRequest("Idempotency-Key es obligatoria y admite hasta 100 caracteres");
+        }
+        return key.trim();
+    }
+
+    private static String requireBatchKey(String key) {
+        if (key == null || key.isBlank() || key.trim().length() > MAX_BATCH_KEY_LENGTH) {
+            throw ApiException.badRequest(
+                    "Idempotency-Key es obligatoria y admite hasta 60 caracteres en las salidas múltiples");
         }
         return key.trim();
     }

@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,6 +27,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import org.mockito.InOrder;
+import static org.mockito.Mockito.inOrder;
 
 class InventoryServiceTest {
 
@@ -37,6 +40,94 @@ class InventoryServiceTest {
     private final UUID company = UUID.randomUUID();
     private final UUID branch = UUID.randomUUID();
     private final UUID product = UUID.randomUUID();
+
+
+    private static final UUID FIRST_PRODUCT = new UUID(0, 1);
+    private static final UUID SECOND_PRODUCT = new UUID(0, 2);
+
+    private IssueRequest issueOf(IssueLine... lines) {
+        return new IssueRequest(branch, null, List.of(lines));
+    }
+
+    private static IssueLine lineOf(UUID productId, String quantity) {
+        return new IssueLine(productId, new BigDecimal(quantity));
+    }
+
+    @Test
+    void siLaMismaClaveGanoMientrasFaltabaStockSeDevuelveSuResultadoEnVezDeUn409() {
+        MovementRow winner = row("ISSUE", "-5", "0", "k");
+        when(stock.findByIdempotencyKey(company, "k")).thenReturn(Optional.empty(), Optional.of(winner));
+        when(references.productStatus(company, product)).thenReturn("ACTIVE");
+        when(stock.decrease(company, branch, product, new BigDecimal("5"))).thenReturn(Optional.empty());
+
+        MovementResult result = service.record(keeperOf(company), company, "k", request(MovementType.ISSUE, "5"));
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.movement().id()).isEqualTo(winner.id());
+    }
+
+    @Test
+    void unaSalidaMultipleEnOtraEmpresaDa404YNoTocaNada() {
+        UUID other = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.issue(keeperOf(other), company, "v1", issueOf(lineOf(product, "1"))))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.NOT_FOUND));
+        verifyNoInteractions(stock, references);
+    }
+
+    @Test
+    void unCajeroNoPuedeRegistrarSalidasMultiples() {
+        assertThatThrownBy(() -> service.issue(cashierOf(company), company, "v1", issueOf(lineOf(product, "1"))))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.FORBIDDEN));
+        verifyNoInteractions(stock, references);
+    }
+
+    @Test
+    void laClaveDeUnaSalidaMultipleAdmiteComoMaximo60Caracteres() {
+        String tooLong = "x".repeat(61);
+
+        assertThatThrownBy(() -> service.issue(keeperOf(company), company, tooLong, issueOf(lineOf(product, "1"))))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(stock, references);
+    }
+
+    @Test
+    void lasLineasRepetidasSeSumanYSeProcesanOrdenadasPorProducto() {
+        when(references.productStatus(any(), any())).thenReturn("ACTIVE");
+        when(stock.decrease(eq(company), eq(branch), any(), any())).thenReturn(Optional.of(new BigDecimal("5")));
+        when(stock.insertMovementInBatch(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(row("ISSUE", "-1", "5", "v1#x"));
+        IssueRequest request = issueOf(
+                lineOf(SECOND_PRODUCT, "1"), lineOf(FIRST_PRODUCT, "2"), lineOf(SECOND_PRODUCT, "3"));
+
+        IssueResult result = service.issue(keeperOf(company), company, "v1", request);
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.movements()).hasSize(2);
+        InOrder order = inOrder(stock);
+        order.verify(stock).decrease(company, branch, FIRST_PRODUCT, new BigDecimal("2"));
+        order.verify(stock).decrease(company, branch, SECOND_PRODUCT, new BigDecimal("4"));
+    }
+
+    @Test
+    void elReintentoDeUnaSalidaMultipleDevuelveLoYaAplicadoSinTocarElStock() {
+        when(stock.findByBatchKey(company, "v1")).thenReturn(List.of(row("ISSUE", "-2", "8", "v1#a")));
+
+        IssueResult result = service.issue(keeperOf(company), company, "v1", issueOf(lineOf(product, "2")));
+
+        assertThat(result.created()).isFalse();
+        assertThat(result.movements()).hasSize(1);
+        verify(stock, never()).decrease(any(), any(), any(), any());
+        verifyNoInteractions(references);
+    }
+
+    @Test
+    void laClaveDeUnaSalidaMultipleReutilizadaConOtrasLineasDa409() {
+        when(stock.findByBatchKey(company, "v1")).thenReturn(List.of(row("ISSUE", "-2", "8", "v1#a")));
+
+        assertThatThrownBy(() -> service.issue(keeperOf(company), company, "v1", issueOf(lineOf(product, "3"))))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.CONFLICT));
+    }
 
     private Caller keeperOf(UUID tenant) {
         return new Caller(UUID.randomUUID(), tenant, false, Set.of("WAREHOUSE_KEEPER"));

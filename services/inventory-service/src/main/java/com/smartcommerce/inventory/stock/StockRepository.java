@@ -129,4 +129,34 @@ public class StockRepository {
                 .query(STOCK_MAPPER)
                 .list();
     }
+
+    public MovementRow insertMovementInBatch(UUID companyId, UUID branchId, UUID productId, String type,
+                                             BigDecimal delta, BigDecimal resulting, String reason,
+                                             String idempotencyKey, UUID createdBy, String batchKey) {
+        return jdbc.sql("INSERT INTO stock_movements (company_id, branch_id, product_id, type, quantity_delta, "
+                        + "resulting_quantity, reason, idempotency_key, created_by, batch_key) "
+                        + "VALUES (:company, :branch, :product, :type, :delta, :resulting, :reason, :key, :by, :batch) "
+                        + "RETURNING " + MOVEMENT_COLUMNS)
+                .param("company", companyId)
+                .param("branch", branchId)
+                .param("product", productId)
+                .param("type", type)
+                .param("delta", delta)
+                .param("resulting", resulting)
+                .param("reason", reason)
+                .param("key", idempotencyKey)
+                .param("by", createdBy)
+                .param("batch", batchKey)
+                .query(MOVEMENT_MAPPER)
+                .single();
+    }
+
+    public List<MovementRow> findByBatchKey(UUID companyId, String batchKey) {
+        return jdbc.sql("SELECT " + MOVEMENT_COLUMNS + " FROM stock_movements "
+                        + "WHERE company_id = :company AND batch_key = :batch ORDER BY product_id")
+                .param("company", companyId)
+                .param("batch", batchKey)
+                .query(MOVEMENT_MAPPER)
+                .list();
+    }
 }

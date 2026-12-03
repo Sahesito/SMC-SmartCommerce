@@ -53,4 +53,14 @@ public class InventoryController {
         return service.history(callers.current(), companyId, branchId, productId, page, size).stream()
                 .map(MovementResponse::from).toList();
     }
+
+    /** 201 si se aplicó el lote; 200 si es el reintento de un lote ya aplicado. */
+    @PostMapping("/issues")
+    public ResponseEntity<List<MovementResponse>> issue(@PathVariable UUID companyId,
+                                                        @RequestHeader("Idempotency-Key") String idempotencyKey,
+                                                        @Valid @RequestBody IssueRequest request) {
+        IssueResult result = service.issue(callers.current(), companyId, idempotencyKey, request);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(result.movements());
+    }
 }

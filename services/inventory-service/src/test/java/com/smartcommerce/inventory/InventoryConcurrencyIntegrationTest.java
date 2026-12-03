@@ -119,11 +119,11 @@ class InventoryConcurrencyIntegrationTest extends PostgresIntegrationTest {
         assertThatThrownBy(() -> jdbc.sql("UPDATE stock_movements SET reason = 'manipulado' WHERE company_id = :c")
                 .param("c", company).update())
                 .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("solo de agregado");
+                .hasMessageContaining("solo agregado");
         assertThatThrownBy(() -> jdbc.sql("DELETE FROM stock_movements WHERE company_id = :c")
                 .param("c", company).update())
                 .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("solo de agregado");
+                .hasMessageContaining("solo agregado");
 
         assertThat(ledger(company, branch, product).movements()).isEqualTo(1);
     }
@@ -143,5 +143,23 @@ class InventoryConcurrencyIntegrationTest extends PostgresIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(stockOf(company, branch, product)).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void lamismaClaveDeSalidaEnParaleloConStockJustoSeAplicaUnaSolaVez() throws Exception {
+        inventory.record(keeper, company, "seed", request(branch, product, MovementType.RECEIPT, "10"));
+
+        List<Callable<MovementResult>> tasks = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            tasks.add(() -> inventory.record(keeper, company, "venta-unica",
+                    request(branch, product, MovementType.ISSUE, "10")));
+        }
+        List<Outcome<MovementResult>> outcomes = runConcurrently(THREADS, tasks);
+
+        assertThat(outcomes).allMatch(Outcome::ok);
+        assertThat(outcomes.stream().filter(o -> o.value().created()).count()).as("aplicadas").isEqualTo(1);
+        assertThat(outcomes.stream().map(o -> o.value().movement().id()).distinct().count()).isEqualTo(1);
+        assertThat(stockOf(company, branch, product)).isEqualByComparingTo("0");
+        assertThat(ledger(company, branch, product).movements()).isEqualTo(2);
     }
 }
