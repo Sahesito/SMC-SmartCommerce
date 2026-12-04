@@ -6,12 +6,13 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
-        <module name="api-gateway" />
         <module name="inventory-service" />
-        <module name="eureka-server" />
-        <module name="identity-service" />
+        <module name="sales-service" />
         <module name="platform-security" />
         <module name="catalog-service" />
+        <module name="api-gateway" />
+        <module name="eureka-server" />
+        <module name="identity-service" />
       </profile>
     </annotationProcessing>
   </component>
@@ -23,6 +24,7 @@
       <module name="identity-service" options="-parameters" />
       <module name="inventory-service" options="-parameters" />
       <module name="platform-security" options="-parameters" />
+      <module name="sales-service" options="-parameters" />
     </option>
   </component>
 </project>

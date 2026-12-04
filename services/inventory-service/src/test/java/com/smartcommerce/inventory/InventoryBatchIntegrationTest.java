@@ -181,10 +181,27 @@ class InventoryBatchIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void unCajeroNoPuedeSacarStockPorLaSalidaMultiple() throws Exception {
+    void unCajeroPuedeSacarStockPorLaSalidaMultiplePeroNoPorMovimientos() throws Exception {
+        seed(P1, "10");
+        String cashier = TestJwt.cashierToken(company);
+
+        postIssue(cashier, company, "v1", bodyFor(P1)).andExpect(status().isCreated());
+        mockMvc.perform(post("/api/companies/{c}/inventory/movements", company)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(cashier))
+                        .header("Idempotency-Key", "m1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"branchId\":\"%s\",\"productId\":\"%s\",\"type\":\"RECEIPT\",\"quantity\":5}"
+                                .formatted(branch, P1)))
+                .andExpect(status().isForbidden());
+
+        assertThat(stockOf(company, branch, P1)).isEqualByComparingTo("8");
+    }
+
+    @Test
+    void unAuditorNoPuedeSacarStockPorLaSalidaMultiple() throws Exception {
         seed(P1, "10");
 
-        postIssue(TestJwt.cashierToken(company), company, "v1", bodyFor(P1)).andExpect(status().isForbidden());
+        postIssue(TestJwt.auditorToken(company), company, "v1", bodyFor(P1)).andExpect(status().isForbidden());
 
         assertThat(stockOf(company, branch, P1)).isEqualByComparingTo("10");
     }

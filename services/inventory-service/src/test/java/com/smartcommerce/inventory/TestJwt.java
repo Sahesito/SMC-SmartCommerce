@@ -96,4 +96,8 @@ final class TestJwt {
             throw new IllegalStateException(e);
         }
     }
+
+    static String auditorToken(UUID companyId) {
+        return token(SIGNING_KEY, companyId, false, List.of("AUDITOR"));
+    }
 }

@@ -76,12 +76,14 @@ class InventoryServiceTest {
     }
 
     @Test
-    void unCajeroNoPuedeRegistrarSalidasMultiples() {
-        assertThatThrownBy(() -> service.issue(cashierOf(company), company, "v1", issueOf(lineOf(product, "1"))))
+    void unAuditorNoPuedeRegistrarSalidasMultiples() {
+        Caller auditor = new Caller(UUID.randomUUID(), company, false, Set.of("AUDITOR"));
+
+        assertThatThrownBy(() -> service.issue(auditor, company, "v1", issueOf(lineOf(product, "1"))))
                 .satisfies(ex -> assertStatus(ex, HttpStatus.FORBIDDEN));
         verifyNoInteractions(stock, references);
     }
-
+    
     @Test
     void laClaveDeUnaSalidaMultipleAdmiteComoMaximo60Caracteres() {
         String tooLong = "x".repeat(61);

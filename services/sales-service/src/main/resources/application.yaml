@@ -1,0 +1,33 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: sales-service
+  datasource:
+    url: jdbc:postgresql://localhost:5434/smartcommerce?currentSchema=sales
+    username: sales_svc
+    password: ${SALES_DB_PASSWORD}
+  flyway:
+    schemas: sales
+    default-schema: sales
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+smartcommerce:
+  jwt:
+    issuer: https://identity.smartcommerce.local
+    jwk-set-uri: ${IDENTITY_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  services:
+    catalog-url: ${CATALOG_URL:http://localhost:8083}
+    identity-url: ${IDENTITY_URL:http://localhost:8081}
+    inventory-url: ${INVENTORY_URL:http://localhost:8084}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

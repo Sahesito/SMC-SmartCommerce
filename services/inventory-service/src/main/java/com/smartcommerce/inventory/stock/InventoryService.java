@@ -24,6 +24,8 @@ import java.util.stream.Collectors;
 public class InventoryService {
 
     private static final Set<String> WRITER_ROLES = Set.of("COMPANY_ADMIN", "OPERATIONS_MANAGER", "WAREHOUSE_KEEPER");
+    private static final Set<String> ISSUER_ROLES =
+            Set.of("COMPANY_ADMIN", "OPERATIONS_MANAGER", "WAREHOUSE_KEEPER", "STORE_MANAGER", "CASHIER");
     private static final BigDecimal MAX_QUANTITY = new BigDecimal("99999999999.999");
     private static final int MAX_BATCH_KEY_LENGTH = 60;
 
@@ -72,7 +74,7 @@ public class InventoryService {
     /** Salida de varias líneas en una sola transacción: se aplican todas o ninguna. */
     public IssueResult issue(Caller caller, UUID companyId, String batchKey, IssueRequest request) {
         TenantGuard.requireCompanyAccess(caller, companyId);
-        requireWriter(caller);
+        requireIssuer(caller);
         String key = requireBatchKey(batchKey);
         List<IssueLine> lines = mergeLines(request.lines());
 
@@ -225,6 +227,12 @@ public class InventoryService {
 
     private static void requireWriter(Caller caller) {
         if (!caller.platformAdmin() && caller.roles().stream().noneMatch(WRITER_ROLES::contains)) {
+            throw ApiException.forbidden();
+        }
+    }
+
+    private static void requireIssuer(Caller caller) {
+        if (!caller.platformAdmin() && caller.roles().stream().noneMatch(ISSUER_ROLES::contains)) {
             throw ApiException.forbidden();
         }
     }

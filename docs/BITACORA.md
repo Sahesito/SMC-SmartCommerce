@@ -29,6 +29,9 @@
 - [x] 3.3 Ruta del gateway para inventario y verificación de punta a punta.
 - [x] 3.4 Evidencia de concurrencia: línea base de varias rondas (ingenua frente a atómica) y nota `docs/pruebas/concurrencia-inventario.md`.
 - [x] 4.1 inventory-service: salida múltiple atómica (`POST /inventory/issues`) con líneas sumadas y ordenadas por producto contra interbloqueos, clave de idempotencia por lote y migración V2 (`batch_key`). Corrige un defecto de la 3.2-A: una salida con la misma clave en paralelo y stock justo podía devolver 409 en lugar del resultado original.
+- [x] 4.1 (cerrada) Opción A: CASHIER y STORE_MANAGER pueden usar `/issues`; `/movements` sigue reservado a quienes administran el stock. Suite de inventory: 56.
+- [x] 4.2-A `sales-service` (puerto 8085): verificado por el gateway (precio, venta confirmada, reintento idempotente por clave, rechazo por stock).
+- [x] 4.2-B / 4.4 Pruebas de integración y de inyección de fallos de ventas (29): redondeo y precio copiado, rechazo por stock, pedido perdido, respuesta perdida después de aplicar, reintentos y confirmaciones simultáneas, 40 ventas por la última unidad, clientes REST. Total del módulo: 41. Pendiente: anulación (VOIDED) y una prueba con los dos servicios reales.
 
 ### Decisiones de diseño
 - D1: librería compartida de seguridad (reglas de aislamiento escritas y probadas una sola vez).
