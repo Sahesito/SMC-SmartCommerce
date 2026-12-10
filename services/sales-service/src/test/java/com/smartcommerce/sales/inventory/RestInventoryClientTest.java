@@ -154,4 +154,16 @@ class RestInventoryClientTest {
         assertThatThrownBy(this::issue).isInstanceOfSatisfying(ApiException.class,
                 ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
     }
+
+    @Test
+    void laDevolucionSeEnviaALaRutaDeDevolucionesConSuClave() {
+        responseStatus = 201;
+
+        IssueOutcome outcome = new RestInventoryClient(baseUrl).returnStock(company, branch, "void-1", "anulación",
+                List.of(new InventoryLine(product, new BigDecimal("2"))));
+
+        assertThat(outcome.result()).isEqualTo(Result.APPLIED);
+        assertThat(lastPath.get()).isEqualTo("/api/companies/" + company + "/inventory/returns");
+        assertThat(lastIdempotencyKey.get()).isEqualTo("void-1");
+    }
 }

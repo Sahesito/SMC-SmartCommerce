@@ -33,7 +33,7 @@ public class SaleService {
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
     private static final BigDecimal MAX_QUANTITY = new BigDecimal("99999999999.999");
     private static final int MAX_KEY_LENGTH = 100;
-
+    private static final Set<String> VOIDER_ROLES = Set.of("STORE_MANAGER", "COMPANY_ADMIN");
     private final SaleRepository sales;
     private final PriceRepository prices;
     private final ReferenceChecker references;
@@ -90,6 +90,48 @@ public class SaleService {
             return new SaleResult(settle(sale), false);
         }
         return new SaleResult(toResponse(sale, sales.findLines(sale.id())), false);
+    }
+    /** Anula una venta confirmada: devuelve el stock a inventario exactamente una vez. */
+    public SaleResult voidSale(Caller caller, UUID companyId, UUID saleId, String reason) {
+        TenantGuard.requireCompanyAccess(caller, companyId);
+        requireRole(caller, VOIDER_ROLES);
+        SaleRow sale = sales.findById(companyId, saleId).orElseThrow(ApiException::notFound);
+        SaleStatus status = SaleStatus.valueOf(sale.status());
+        if (status == SaleStatus.VOIDED) {
+            return new SaleResult(toResponse(sale, sales.findLines(sale.id())), false);
+        }
+        if (status == SaleStatus.CONFIRMED) {
+            // Si otra petición ya inició la anulación, esta actualización no cambia nada y se sigue igual.
+            sales.markVoidPending(companyId, saleId, blankToNull(reason), caller.userId());
+        } else if (status != SaleStatus.VOID_PENDING) {
+            throw ApiException.conflict("Solo se puede anular una venta confirmada");
+        }
+        return new SaleResult(settleVoid(sale), false);
+    }
+
+    /** Pide la devolución con una clave derivada de la venta: repetirla nunca devuelve stock dos veces. */
+    private SaleResponse settleVoid(SaleRow sale) {
+        List<InventoryLine> lines = sales.findLines(sale.id()).stream()
+                .map(line -> new InventoryLine(line.productId(), line.quantity()))
+                .toList();
+        IssueOutcome outcome = inventory.returnStock(sale.companyId(), sale.branchId(), "void-" + sale.id(),
+                "anulación de la venta " + sale.id(), lines);
+        switch (outcome.result()) {
+            case APPLIED -> sales.markVoided(sale.companyId(), sale.id());
+            case REJECTED -> {
+                sales.revertVoid(sale.companyId(), sale.id());
+                throw ApiException.conflict("Inventario rechazó la devolución: " + outcome.reason());
+            }
+            case UNAVAILABLE -> {
+                // Resultado incierto: la venta sigue VOID_PENDING y se puede reintentar.
+            }
+        }
+        SaleRow current = sales.findById(sale.companyId(), sale.id()).orElseThrow(ApiException::notFound);
+        return toResponse(current, sales.findLines(current.id()));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     public SaleResponse get(Caller caller, UUID companyId, UUID saleId) {

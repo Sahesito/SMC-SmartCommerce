@@ -121,4 +121,32 @@ public class SaleRepository {
                 .param("reason", reason)
                 .update();
     }
+
+    /** Solo pasa a VOID_PENDING una venta confirmada; si otra petición ya lo hizo, no cambia nada. */
+    public int markVoidPending(UUID companyId, UUID saleId, String reason, UUID voidedBy) {
+        return jdbc.sql("UPDATE sales SET status = 'VOID_PENDING', void_reason = :reason, voided_by = :by, "
+                        + "updated_at = now() WHERE company_id = :company AND id = :id AND status = 'CONFIRMED'")
+                .param("company", companyId)
+                .param("id", saleId)
+                .param("reason", reason)
+                .param("by", voidedBy)
+                .update();
+    }
+
+    public int markVoided(UUID companyId, UUID saleId) {
+        return jdbc.sql("UPDATE sales SET status = 'VOIDED', voided_at = now(), updated_at = now() "
+                        + "WHERE company_id = :company AND id = :id AND status = 'VOID_PENDING'")
+                .param("company", companyId)
+                .param("id", saleId)
+                .update();
+    }
+
+    /** Si inventario rechaza la devolución de forma definitiva, la venta vuelve a estar confirmada. */
+    public int revertVoid(UUID companyId, UUID saleId) {
+        return jdbc.sql("UPDATE sales SET status = 'CONFIRMED', void_reason = NULL, voided_by = NULL, "
+                        + "updated_at = now() WHERE company_id = :company AND id = :id AND status = 'VOID_PENDING'")
+                .param("company", companyId)
+                .param("id", saleId)
+                .update();
+    }
 }

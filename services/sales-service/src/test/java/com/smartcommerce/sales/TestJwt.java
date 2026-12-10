@@ -100,4 +100,8 @@ final class TestJwt {
             throw new IllegalStateException(e);
         }
     }
+
+    static String storeManagerToken(UUID companyId) {
+        return token(SIGNING_KEY, companyId, false, List.of("STORE_MANAGER"));
+    }
 }

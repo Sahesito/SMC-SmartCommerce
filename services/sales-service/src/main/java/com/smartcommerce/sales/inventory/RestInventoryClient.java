@@ -39,12 +39,23 @@ public class RestInventoryClient implements InventoryClient {
     @Override
     public IssueOutcome issue(UUID companyId, UUID branchId, String batchKey, String reason,
                               List<InventoryLine> lines) {
+        return send("/api/companies/{c}/inventory/issues", companyId, branchId, batchKey, reason, lines);
+    }
+
+    @Override
+    public IssueOutcome returnStock(UUID companyId, UUID branchId, String batchKey, String reason,
+                                    List<InventoryLine> lines) {
+        return send("/api/companies/{c}/inventory/returns", companyId, branchId, batchKey, reason, lines);
+    }
+
+    private IssueOutcome send(String path, UUID companyId, UUID branchId, String batchKey, String reason,
+                              List<InventoryLine> lines) {
         List<Map<String, Object>> bodyLines = lines.stream()
                 .map(line -> Map.<String, Object>of("productId", line.productId(), "quantity", line.quantity()))
                 .toList();
         Map<String, Object> body = Map.of("branchId", branchId, "reason", reason, "lines", bodyLines);
         try {
-            inventory.post().uri("/api/companies/{c}/inventory/issues", companyId)
+            inventory.post().uri(path, companyId)
                     .header(HttpHeaders.AUTHORIZATION, currentBearer())
                     .header("Idempotency-Key", batchKey)
                     .contentType(MediaType.APPLICATION_JSON)

@@ -3,5 +3,7 @@ package com.smartcommerce.sales.sale;
 public enum SaleStatus {
     PENDING,
     CONFIRMED,
-    REJECTED
+    REJECTED,
+    VOID_PENDING,
+    VOIDED
 }

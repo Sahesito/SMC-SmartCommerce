@@ -235,4 +235,103 @@ class SaleServiceTest {
         assertThat(result.sale().id()).isEqualTo(winnerId);
         verifyNoInteractions(inventory);
     }
+
+    private final Caller manager = new Caller(UUID.randomUUID(), company, false, Set.of("STORE_MANAGER"));
+
+    @Test
+    void unCajeroNoPuedeAnularVentas() {
+        assertThatThrownBy(() -> service.voidSale(cashier, company, UUID.randomUUID(), "x"))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.FORBIDDEN));
+        verifyNoInteractions(sales, inventory);
+    }
+
+    @Test
+    void anularUnaVentaConfirmadaDevuelveElStockYLaDejaAnulada() {
+        UUID saleId = UUID.randomUUID();
+        when(sales.findById(company, saleId)).thenReturn(
+                Optional.of(saleRow(saleId, "CONFIRMED", "10.00", "k1")),
+                Optional.of(saleRow(saleId, "VOIDED", "10.00", "k1")));
+        when(sales.findLines(saleId)).thenReturn(List.of(lineRow(P1, "2", "5.00", "10.00")));
+        when(inventory.returnStock(eq(company), eq(branch), eq("void-" + saleId), any(), any()))
+                .thenReturn(IssueOutcome.applied());
+
+        SaleResult result = service.voidSale(manager, company, saleId, "error de digitación");
+
+        assertThat(result.sale().status()).isEqualTo(SaleStatus.VOIDED);
+        verify(sales).markVoidPending(company, saleId, "error de digitación", manager.userId());
+        verify(sales).markVoided(company, saleId);
+    }
+
+    @Test
+    void siInventarioNoRespondeLaAnulacionQuedaPendienteParaReintentar() {
+        UUID saleId = UUID.randomUUID();
+        when(sales.findById(company, saleId)).thenReturn(
+                Optional.of(saleRow(saleId, "CONFIRMED", "10.00", "k1")),
+                Optional.of(saleRow(saleId, "VOID_PENDING", "10.00", "k1")));
+        when(sales.findLines(saleId)).thenReturn(List.of(lineRow(P1, "2", "5.00", "10.00")));
+        when(inventory.returnStock(any(), any(), any(), any(), any())).thenReturn(IssueOutcome.unavailable());
+
+        SaleResult result = service.voidSale(manager, company, saleId, null);
+
+        assertThat(result.sale().status()).isEqualTo(SaleStatus.VOID_PENDING);
+        verify(sales, never()).markVoided(any(), any());
+        verify(sales, never()).revertVoid(any(), any());
+    }
+
+    @Test
+    void siInventarioRechazaLaDevolucionLaVentaVuelveAConfirmadaYDa409() {
+        UUID saleId = UUID.randomUUID();
+        when(sales.findById(company, saleId)).thenReturn(Optional.of(saleRow(saleId, "CONFIRMED", "10.00", "k1")));
+        when(sales.findLines(saleId)).thenReturn(List.of(lineRow(P1, "2", "5.00", "10.00")));
+        when(inventory.returnStock(any(), any(), any(), any(), any())).thenReturn(IssueOutcome.rejected("sin permiso"));
+
+        assertThatThrownBy(() -> service.voidSale(manager, company, saleId, null))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.CONFLICT));
+        verify(sales).revertVoid(company, saleId);
+        verify(sales, never()).markVoided(any(), any());
+    }
+
+    @Test
+    void anularUnaVentaYaAnuladaLaDevuelveSinTocarInventario() {
+        UUID saleId = UUID.randomUUID();
+        when(sales.findById(company, saleId)).thenReturn(Optional.of(saleRow(saleId, "VOIDED", "10.00", "k1")));
+        when(sales.findLines(saleId)).thenReturn(List.of(lineRow(P1, "2", "5.00", "10.00")));
+
+        SaleResult result = service.voidSale(manager, company, saleId, null);
+
+        assertThat(result.sale().status()).isEqualTo(SaleStatus.VOIDED);
+        verifyNoInteractions(inventory);
+        verify(sales, never()).markVoidPending(any(), any(), any(), any());
+    }
+
+    @Test
+    void soloSePuedeAnularUnaVentaConfirmada() {
+        UUID saleId = UUID.randomUUID();
+        when(sales.findById(company, saleId)).thenReturn(Optional.of(saleRow(saleId, "PENDING", "10.00", "k1")));
+        assertThatThrownBy(() -> service.voidSale(manager, company, saleId, null))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.CONFLICT));
+
+        when(sales.findById(company, saleId)).thenReturn(Optional.of(saleRow(saleId, "REJECTED", "10.00", "k1")));
+        assertThatThrownBy(() -> service.voidSale(manager, company, saleId, null))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.CONFLICT));
+
+        verifyNoInteractions(inventory);
+    }
+
+    @Test
+    void unaAnulacionPendienteSeReintentaConLaMismaClaveYSeCompleta() {
+        UUID saleId = UUID.randomUUID();
+        when(sales.findById(company, saleId)).thenReturn(
+                Optional.of(saleRow(saleId, "VOID_PENDING", "10.00", "k1")),
+                Optional.of(saleRow(saleId, "VOIDED", "10.00", "k1")));
+        when(sales.findLines(saleId)).thenReturn(List.of(lineRow(P1, "2", "5.00", "10.00")));
+        when(inventory.returnStock(eq(company), eq(branch), eq("void-" + saleId), any(), any()))
+                .thenReturn(IssueOutcome.applied());
+
+        SaleResult result = service.voidSale(manager, company, saleId, null);
+
+        assertThat(result.sale().status()).isEqualTo(SaleStatus.VOIDED);
+        verify(sales).markVoided(company, saleId);
+        verify(sales, never()).markVoidPending(any(), any(), any(), any());
+    }
 }

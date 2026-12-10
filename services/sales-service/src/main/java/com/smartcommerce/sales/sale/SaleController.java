@@ -53,11 +53,20 @@ public class SaleController {
         return service.list(callers.current(), companyId, page, size);
     }
 
+    /** 200 anulada (o ya anulada); 202 anulación pendiente; 409 si no se puede anular. */
+    @PostMapping("/sales/{saleId}/void")
+    public ResponseEntity<SaleResponse> voidSale(@PathVariable UUID companyId, @PathVariable UUID saleId,
+                                                 @Valid @RequestBody(required = false) VoidRequest request) {
+        String reason = request == null ? null : request.reason();
+        return answer(service.voidSale(callers.current(), companyId, saleId, reason));
+    }
+
     private static ResponseEntity<SaleResponse> answer(SaleResult result) {
         HttpStatus status = switch (result.sale().status()) {
             case CONFIRMED -> result.created() ? HttpStatus.CREATED : HttpStatus.OK;
-            case PENDING -> HttpStatus.ACCEPTED;
+            case PENDING, VOID_PENDING -> HttpStatus.ACCEPTED;
             case REJECTED -> HttpStatus.CONFLICT;
+            case VOIDED -> HttpStatus.OK;
         };
         return ResponseEntity.status(status).body(result.sale());
     }
