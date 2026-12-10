@@ -47,6 +47,7 @@
 - `catalog-service` heredó del asistente una versión propia de Spring Cloud (`2026.0.0-SNAPSHOT`) con un repositorio de SNAPSHOTs, mientras el pom raíz tenía 2025.1.2 y eureka-server y api-gateway 2025.1.4 por su cuenta. El verificador de compatibilidad lo señalaba y se había apagado, ocultando el problema. Solución: una sola versión (2025.1.4) en el pom raíz, sin copias en los módulos, sin repositorios SNAPSHOT y con el verificador activo.
 - Los 503 iniciales parecían un problema de hostname, pero eran el nombre de aplicación incorrecto. Ajustes probados en el camino (`prefer-ip-address`, `ip-address`, `loadbalancer.cache.enabled: false`, `loadbalancer.eureka`) no eran necesarios; se revisarán y se quitarán los que no hagan falta.
 - Docker Desktop apagado hace fallar tanto el arranque de los servicios (PostgreSQL no disponible) como las pruebas con Testcontainers.
+- `catalog-service` seguía con su propia versión de Spring Cloud (`2026.0.0-SNAPSHOT`, tras un repositorio de SNAPSHOTs) mientras los demás módulos resolvían 5.0.4; `dependency:tree` lo detectó. Solución: una sola versión en el pom raíz, sin repositorios SNAPSHOT y con el verificador de compatibilidad activo.
 
 ### Deuda técnica abierta
 - `SecurityConfig` duplicada en catalog e inventory (y variante propia en identity): subirla a `platform-security`.

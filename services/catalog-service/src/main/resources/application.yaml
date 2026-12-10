@@ -18,9 +18,6 @@ spring:
   flyway:
     schemas: catalog
     default-schema: catalog
-  cloud:
-    compatibility-verifier:
-      enabled: false
 
 eureka:
   client:
