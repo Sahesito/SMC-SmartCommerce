@@ -295,4 +295,49 @@ class InventoryServiceTest {
         assertThat(result.created()).isFalse();
         assertThat(result.movement().id()).isEqualTo(winner.id());
     }
+
+    @Test
+    void unCajeroNoPuedeRegistrarDevoluciones() {
+        assertThatThrownBy(() -> service.returnStock(cashierOf(company), company, "d1", issueOf(lineOf(product, "1"))))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.FORBIDDEN));
+        verifyNoInteractions(stock, references);
+    }
+
+    @Test
+    void unaDevolucionSumaStockEnOrdenYRegistraElTipoReturn() {
+        Caller manager = new Caller(UUID.randomUUID(), company, false, Set.of("STORE_MANAGER"));
+        when(references.productStatus(any(), any())).thenReturn("ACTIVE");
+        when(stock.increase(eq(company), eq(branch), any(), any())).thenReturn(new BigDecimal("7"));
+        when(stock.insertMovementInBatch(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(row("RETURN", "2", "7", "d1#x"));
+
+        IssueResult result = service.returnStock(manager, company, "d1",
+                issueOf(lineOf(SECOND_PRODUCT, "1"), lineOf(FIRST_PRODUCT, "2")));
+
+        assertThat(result.created()).isTrue();
+        InOrder order = inOrder(stock);
+        order.verify(stock).increase(company, branch, FIRST_PRODUCT, new BigDecimal("2"));
+        order.verify(stock).increase(company, branch, SECOND_PRODUCT, new BigDecimal("1"));
+        verify(stock).insertMovementInBatch(eq(company), eq(branch), eq(FIRST_PRODUCT), eq("RETURN"),
+                eq(new BigDecimal("2")), eq(new BigDecimal("7")), any(), eq("d1#" + FIRST_PRODUCT),
+                eq(manager.userId()), eq("d1"));
+    }
+
+    @Test
+    void elReintentoDeUnaDevolucionDevuelveLoYaAplicadoSinTocarElStock() {
+        when(stock.findByBatchKey(company, "d1")).thenReturn(List.of(row("RETURN", "2", "9", "d1#a")));
+
+        IssueResult result = service.returnStock(keeperOf(company), company, "d1", issueOf(lineOf(product, "2")));
+
+        assertThat(result.created()).isFalse();
+        verify(stock, never()).increase(any(), any(), any(), any());
+        verifyNoInteractions(references);
+    }
+
+    @Test
+    void elTipoReturnNoSePuedeUsarEnMovimientos() {
+        assertThatThrownBy(() -> service.record(keeperOf(company), company, "k", request(MovementType.RETURN, "5")))
+                .satisfies(ex -> assertStatus(ex, HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(stock, references);
+    }
 }

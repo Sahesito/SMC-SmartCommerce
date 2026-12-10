@@ -97,6 +97,10 @@ final class TestJwt {
         }
     }
 
+    static String storeManagerToken(UUID companyId) {
+        return token(SIGNING_KEY, companyId, false, List.of("STORE_MANAGER"));
+    }
+
     static String auditorToken(UUID companyId) {
         return token(SIGNING_KEY, companyId, false, List.of("AUDITOR"));
     }

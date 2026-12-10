@@ -26,6 +26,8 @@ public class InventoryService {
     private static final Set<String> WRITER_ROLES = Set.of("COMPANY_ADMIN", "OPERATIONS_MANAGER", "WAREHOUSE_KEEPER");
     private static final Set<String> ISSUER_ROLES =
             Set.of("COMPANY_ADMIN", "OPERATIONS_MANAGER", "WAREHOUSE_KEEPER", "STORE_MANAGER", "CASHIER");
+    private static final Set<String> RETURNER_ROLES =
+            Set.of("COMPANY_ADMIN", "OPERATIONS_MANAGER", "WAREHOUSE_KEEPER", "STORE_MANAGER");
     private static final BigDecimal MAX_QUANTITY = new BigDecimal("99999999999.999");
     private static final int MAX_BATCH_KEY_LENGTH = 60;
 
@@ -41,7 +43,7 @@ public class InventoryService {
 
     public MovementResult record(Caller caller, UUID companyId, String idempotencyKey, MovementRequest request) {
         TenantGuard.requireCompanyAccess(caller, companyId);
-        requireWriter(caller);
+        requireRole(caller, WRITER_ROLES);
         String key = requireKey(idempotencyKey);
         BigDecimal delta = signedDelta(request);
 
@@ -74,26 +76,48 @@ public class InventoryService {
     /** Salida de varias líneas en una sola transacción: se aplican todas o ninguna. */
     public IssueResult issue(Caller caller, UUID companyId, String batchKey, IssueRequest request) {
         TenantGuard.requireCompanyAccess(caller, companyId);
-        requireIssuer(caller);
+        requireRole(caller, ISSUER_ROLES);
         String key = requireBatchKey(batchKey);
         List<IssueLine> lines = mergeLines(request.lines());
 
         List<MovementRow> stored = stock.findByBatchKey(companyId, key);
         if (!stored.isEmpty()) {
-            return replayBatch(stored, request.branchId(), lines);
+            return replayBatch(stored, request.branchId(), lines, MovementType.ISSUE);
         }
 
-        for (IssueLine line : lines) {
-            references.productStatus(companyId, line.productId());
-        }
-        references.requireBranch(companyId, request.branchId());
+        checkReferences(companyId, request.branchId(), lines);
 
         try {
             return Objects.requireNonNull(tx.execute(status -> applyBatch(caller, companyId, key, request, lines)));
         } catch (RuntimeException e) {
             List<MovementRow> winner = stock.findByBatchKey(companyId, key);
             if (!winner.isEmpty()) {
-                return replayBatch(winner, request.branchId(), lines);
+                return replayBatch(winner, request.branchId(), lines, MovementType.ISSUE);
+            }
+            throw e;
+        }
+    }
+
+    /** Devolución de varias líneas en una sola transacción: se aplican todas o ninguna. */
+    public IssueResult returnStock(Caller caller, UUID companyId, String batchKey, IssueRequest request) {
+        TenantGuard.requireCompanyAccess(caller, companyId);
+        requireRole(caller, RETURNER_ROLES);
+        String key = requireBatchKey(batchKey);
+        List<IssueLine> lines = mergeLines(request.lines());
+
+        List<MovementRow> stored = stock.findByBatchKey(companyId, key);
+        if (!stored.isEmpty()) {
+            return replayBatch(stored, request.branchId(), lines, MovementType.RETURN);
+        }
+
+        checkReferences(companyId, request.branchId(), lines);
+
+        try {
+            return Objects.requireNonNull(tx.execute(status -> applyReturn(caller, companyId, key, request, lines)));
+        } catch (RuntimeException e) {
+            List<MovementRow> winner = stock.findByBatchKey(companyId, key);
+            if (!winner.isEmpty()) {
+                return replayBatch(winner, request.branchId(), lines, MovementType.RETURN);
             }
             throw e;
         }
@@ -110,6 +134,13 @@ public class InventoryService {
         int limit = Math.min(Math.max(size, 1), 100);
         int offset = Math.max(page, 0) * limit;
         return stock.findHistory(companyId, branchId, productId, limit, offset);
+    }
+
+    private void checkReferences(UUID companyId, UUID branchId, List<IssueLine> lines) {
+        for (IssueLine line : lines) {
+            references.productStatus(companyId, line.productId());
+        }
+        references.requireBranch(companyId, branchId);
     }
 
     private MovementResult apply(Caller caller, UUID companyId, String key, MovementRequest request,
@@ -140,6 +171,19 @@ public class InventoryService {
         return new IssueResult(movements, true);
     }
 
+    private IssueResult applyReturn(Caller caller, UUID companyId, String batchKey, IssueRequest request,
+                                    List<IssueLine> lines) {
+        List<MovementResponse> movements = new ArrayList<>();
+        for (IssueLine line : lines) {
+            BigDecimal resulting = stock.increase(companyId, request.branchId(), line.productId(), line.quantity());
+            MovementRow row = stock.insertMovementInBatch(companyId, request.branchId(), line.productId(),
+                    MovementType.RETURN.name(), line.quantity(), resulting, blankToNull(request.reason()),
+                    batchKey + "#" + line.productId(), caller.userId(), batchKey);
+            movements.add(MovementResponse.from(row));
+        }
+        return new IssueResult(movements, true);
+    }
+
     private static MovementResult replay(MovementRow stored, MovementRequest request, BigDecimal delta) {
         boolean sameOperation = stored.branchId().equals(request.branchId())
                 && stored.productId().equals(request.productId())
@@ -151,15 +195,17 @@ public class InventoryService {
         return new MovementResult(MovementResponse.from(stored), false);
     }
 
-    private static IssueResult replayBatch(List<MovementRow> stored, UUID branchId, List<IssueLine> lines) {
+    private static IssueResult replayBatch(List<MovementRow> stored, UUID branchId, List<IssueLine> lines,
+                                           MovementType type) {
         Map<UUID, BigDecimal> storedByProduct = stored.stream()
-                .filter(m -> m.branchId().equals(branchId) && MovementType.ISSUE.name().equals(m.type()))
+                .filter(m -> m.branchId().equals(branchId) && type.name().equals(m.type()))
                 .collect(Collectors.toMap(MovementRow::productId, MovementRow::quantityDelta, BigDecimal::add));
         boolean sameOperation = stored.size() == lines.size()
                 && storedByProduct.size() == lines.size()
                 && lines.stream().allMatch(line -> {
             BigDecimal delta = storedByProduct.get(line.productId());
-            return delta != null && delta.compareTo(line.quantity().negate()) == 0;
+            BigDecimal expected = type == MovementType.ISSUE ? line.quantity().negate() : line.quantity();
+            return delta != null && delta.compareTo(expected) == 0;
         });
         if (!sameOperation) {
             throw ApiException.conflict("La clave de idempotencia ya se usó con otra operación");
@@ -201,6 +247,7 @@ public class InventoryService {
                 }
                 yield quantity;
             }
+            case RETURN -> throw ApiException.badRequest("Las devoluciones se registran en /inventory/returns");
         };
     }
 
@@ -220,19 +267,13 @@ public class InventoryService {
     private static String requireBatchKey(String key) {
         if (key == null || key.isBlank() || key.trim().length() > MAX_BATCH_KEY_LENGTH) {
             throw ApiException.badRequest(
-                    "Idempotency-Key es obligatoria y admite hasta 60 caracteres en las salidas múltiples");
+                    "Idempotency-Key es obligatoria y admite hasta 60 caracteres en las salidas y devoluciones múltiples");
         }
         return key.trim();
     }
 
-    private static void requireWriter(Caller caller) {
-        if (!caller.platformAdmin() && caller.roles().stream().noneMatch(WRITER_ROLES::contains)) {
-            throw ApiException.forbidden();
-        }
-    }
-
-    private static void requireIssuer(Caller caller) {
-        if (!caller.platformAdmin() && caller.roles().stream().noneMatch(ISSUER_ROLES::contains)) {
+    private static void requireRole(Caller caller, Set<String> allowed) {
+        if (!caller.platformAdmin() && caller.roles().stream().noneMatch(allowed::contains)) {
             throw ApiException.forbidden();
         }
     }

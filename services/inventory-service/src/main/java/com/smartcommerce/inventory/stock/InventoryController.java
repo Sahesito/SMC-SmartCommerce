@@ -63,4 +63,14 @@ public class InventoryController {
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(result.movements());
     }
+
+    /** 201 si se aplicó la devolución; 200 si es el reintento de una devolución ya aplicada. */
+    @PostMapping("/returns")
+    public ResponseEntity<List<MovementResponse>> returns(@PathVariable UUID companyId,
+                                                          @RequestHeader("Idempotency-Key") String idempotencyKey,
+                                                          @Valid @RequestBody IssueRequest request) {
+        IssueResult result = service.returnStock(callers.current(), companyId, idempotencyKey, request);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(result.movements());
+    }
 }
