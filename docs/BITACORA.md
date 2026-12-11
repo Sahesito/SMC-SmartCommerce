@@ -34,7 +34,9 @@
 - [x] 4.2-B / 4.4 Pruebas de integración y de inyección de fallos de ventas (29): redondeo y precio copiado, rechazo por stock, pedido perdido, respuesta perdida después de aplicar, reintentos y confirmaciones simultáneas, 40 ventas por la última unidad, clientes REST. Total del módulo: 41. Pendiente: anulación (VOIDED) y una prueba con los dos servicios reales.
 - [x] 4.3-A inventory-service: devoluciones (`POST /inventory/returns`) con tipo `RETURN` en el libro (migración V3), idempotencia por lote y reservadas a COMPANY_ADMIN, OPERATIONS_MANAGER, WAREHOUSE_KEEPER y STORE_MANAGER. Suite del módulo: 66.
 - [x] 4.3-B sales-service: anulación (`POST /sales/{id}/void`) con estados VOID_PENDING y VOIDED (migración V2); la devolución usa la clave `void-{id}` y es recuperable ante pedido o respuesta perdidos; un rechazo definitivo devuelve la venta a CONFIRMED. Suite del módulo: 57.
-- [ ] 
+- [x] 5.0 Versión única de Spring Cloud en el pom raíz (quitadas las copias de eureka-server y api-gateway).
+- [x] 5.1 Docker: Dockerfile multietapa (una sola compilación para los seis servicios), `infra/docker-compose.full.yml` con PostgreSQL 17 (roles y esquemas creados por script), comprobaciones de salud y solo el gateway y Eureka publicados. Entorno separado del de desarrollo.
+
 ### Decisiones de diseño
 - D1: librería compartida de seguridad (reglas de aislamiento escritas y probadas una sola vez).
 - D2: el catálogo no guarda precios; irán en un servicio propio.

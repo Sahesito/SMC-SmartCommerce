@@ -1,0 +1,9 @@
+.git
+.idea
+**/*.iml
+**/target/
+**/node_modules/
+frontend/
+docs/
+infra/.env*
+**/*.log

@@ -1,0 +1,162 @@
+name: smartcommerce-full
+
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: "http://eureka-server:8761/eureka/"
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+
+x-app-depends: &app-depends
+  postgres:
+    condition: service_healthy
+  eureka-server:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: smartcommerce
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en infra/.env.full}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Falta IDENTITY_DB_PASSWORD en infra/.env.full}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Falta CATALOG_DB_PASSWORD en infra/.env.full}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Falta INVENTORY_DB_PASSWORD en infra/.env.full}
+      SALES_DB_PASSWORD: ${SALES_DB_PASSWORD:?Falta SALES_DB_PASSWORD en infra/.env.full}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smartcommerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 512m
+
+  eureka-server:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: eureka-server
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8761/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    mem_limit: 512m
+
+  identity-service:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: identity-service
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/smartcommerce"
+      SPRING_DATASOURCE_USERNAME: identity_svc
+      SPRING_DATASOURCE_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?Falta BOOTSTRAP_ADMIN_EMAIL en infra/.env.full}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Falta BOOTSTRAP_ADMIN_PASSWORD en infra/.env.full}
+      SMARTCOMMERCE_BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL}
+      SMARTCOMMERCE_BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8081/.well-known/jwks.json > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 512m
+
+  catalog-service:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: catalog-service
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/smartcommerce"
+      SPRING_DATASOURCE_USERNAME: catalog_svc
+      SPRING_DATASOURCE_PASSWORD: ${CATALOG_DB_PASSWORD}
+      IDENTITY_JWKS_URI: "http://identity-service:8081/.well-known/jwks.json"
+    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/actuator/health | grep -qE '^(200|401)$$'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 512m
+
+  inventory-service:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: inventory-service
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/smartcommerce?currentSchema=inventory"
+      SPRING_DATASOURCE_USERNAME: inventory_svc
+      SPRING_DATASOURCE_PASSWORD: ${INVENTORY_DB_PASSWORD}
+      IDENTITY_JWKS_URI: "http://identity-service:8081/.well-known/jwks.json"
+      CATALOG_URL: "http://catalog-service:8083"
+      IDENTITY_URL: "http://identity-service:8081"
+    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:8084/actuator/health | grep -qE '^(200|401)$$'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 512m
+
+  sales-service:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: sales-service
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/smartcommerce?currentSchema=sales"
+      SPRING_DATASOURCE_USERNAME: sales_svc
+      SPRING_DATASOURCE_PASSWORD: ${SALES_DB_PASSWORD}
+      IDENTITY_JWKS_URI: "http://identity-service:8081/.well-known/jwks.json"
+      CATALOG_URL: "http://catalog-service:8083"
+      IDENTITY_URL: "http://identity-service:8081"
+      INVENTORY_URL: "http://inventory-service:8084"
+    depends_on: *app-depends
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:8085/actuator/health | grep -qE '^(200|401)$$'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 512m
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: api-gateway
+    environment:
+      <<: *java-env
+      IDENTITY_JWKS_URI: "http://identity-service:8081/.well-known/jwks.json"
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ | grep -qE '^(200|401)$$'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    mem_limit: 512m
+
+volumes:
+  postgres-data:
